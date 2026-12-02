@@ -1,8 +1,10 @@
+
 name: Build Auto Hit Web
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
     paths:
       - 'AutoHitWeb-Minecraft-26.2-ToggleKeys.zip'
       - '.github/workflows/build.yml'
@@ -14,6 +16,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -33,13 +36,24 @@ jobs:
         run: |
           mkdir -p source
           unzip -q AutoHitWeb-Minecraft-26.2-ToggleKeys.zip -d source
-          PROJECT_DIR="$(find source -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit | xargs -r dirname)"
+
+          PROJECT_DIR="$(find source -type f \
+            \( -name settings.gradle -o -name settings.gradle.kts \) \
+            -print -quit | xargs -r dirname)"
+
           if [ -z "$PROJECT_DIR" ]; then
-            echo "Could not find settings.gradle or settings.gradle.kts in the uploaded ZIP."
+            echo "ERROR: Could not find the Gradle project in the ZIP."
             find source -maxdepth 5 -type f
             exit 1
           fi
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Found project: $PROJECT_DIR"
+
+      - name: Fix Fabric Loom dependency configuration
+        run: |
+          cd "$PROJECT_DIR"
+          sed -i 's/modImplementation/implementation/g' build.gradle
 
       - name: Build Fabric mod
         run: |
@@ -53,3 +67,4 @@ jobs:
           path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
           if-no-files-found: error
           retention-days: 14
+
