@@ -1,21 +1,14 @@
 
-name: Build AutoHitWeb Minecraft 26.2
+name: Build AutoHitWeb
 
 on:
   push:
     branches:
       - main
-    paths:
-      - 'AutoHitWeb-Minecraft-26.2-Project.zip'
-      - '.github/workflows/build.yml'
   workflow_dispatch:
-
-permissions:
-  contents: read
 
 jobs:
   build:
-    name: Build Fabric Mod
     runs-on: ubuntu-latest
 
     steps:
@@ -23,7 +16,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Java 25
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '25'
@@ -34,87 +27,30 @@ jobs:
           gradle-version: '9.5.1'
 
       - name: Extract project ZIP
-        shell: bash
         run: |
-          set -euo pipefail
+          test -f AutoHitWeb-Minecraft-26.2-Corrected-Project.zip
+          mkdir extracted
+          unzip -o AutoHitWeb-Minecraft-26.2-Corrected-Project.zip -d extracted
 
-          ZIP_FILE="AutoHitWeb-Minecraft-26.2-Project.zip"
-
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "::error::Project ZIP not found: $ZIP_FILE"
-            exit 1
-          fi
-
-          mkdir -p extracted
-          unzip -q "$ZIP_FILE" -d extracted
-
-          SETTINGS_FILE="$(find extracted -type f \
-            \( -name settings.gradle -o -name settings.gradle.kts \) \
-            -print -quit)"
-
-          if [ -z "$SETTINGS_FILE" ]; then
-            echo "::error::No Gradle settings file found inside ZIP."
-            find extracted -maxdepth 5 -type f
-            exit 1
-          fi
-
-          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
-
-          if [ ! -f "$PROJECT_DIR/build.gradle" ] && \
-             [ ! -f "$PROJECT_DIR/build.gradle.kts" ]; then
-            echo "::error::Gradle build file not found."
-            exit 1
-          fi
-
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Project found at: $PROJECT_DIR"
-
-      - name: Verify project files
-        shell: bash
+      - name: Find project and build
         run: |
-          set -euo pipefail
+          SETTINGS=$(find extracted -name settings.gradle -print -quit)
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: settings.gradle not found in ZIP"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS")
           cd "$PROJECT_DIR"
-
-          test -f gradle.properties
-          test -d src
-
-          echo "Project files verified."
-
-      - name: Build Fabric mod
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$PROJECT_DIR"
-
           gradle --no-daemon clean build
 
-      - name: Prepare distributable JAR
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$PROJECT_DIR"
-
-          mkdir -p dist
-
-          find build/libs -maxdepth 1 -type f -name '*.jar' \
-            ! -name '*-sources.jar' \
-            ! -name '*-dev.jar' \
-            -exec cp {} dist/ \;
-
-          if ! find dist -maxdepth 1 -type f -name '*.jar' | grep -q .; then
-            echo "::error::No distributable JAR was produced."
-            exit 1
-          fi
-
-          ls -lh dist/
-
-      - name: Upload compiled JAR
+      - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
           name: AutoHitWeb-Minecraft-26.2-JAR
-          path: ${{ env.PROJECT_DIR }}/dist/*.jar
+          path: extracted/**/build/libs/*.jar
           if-no-files-found: error
-          retention-days: 14
+
 
 
 
