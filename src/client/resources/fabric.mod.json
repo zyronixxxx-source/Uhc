@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "autohitweb",
+  "version": "${version}",
+  "name": "Auto Hit Web",
+  "description": "Client-side player-attack-triggered aim and cobweb placement helper.",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.zyronix.autohitweb.AutoHitWebClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~26.2",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
