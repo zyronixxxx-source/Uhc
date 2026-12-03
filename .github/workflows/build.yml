@@ -23,11 +23,10 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Java 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '25'
-          cache: gradle
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -116,5 +115,6 @@ jobs:
           path: ${{ env.PROJECT_DIR }}/dist/*.jar
           if-no-files-found: error
           retention-days: 14
+
 
 
