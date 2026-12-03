@@ -39,6 +39,9 @@ public final class AutoHitWebClient implements ClientModInitializer {
     private static long lastWebAttempt;
     private static Player pendingTarget;
     private static int pendingTicks;
+    private static Player attackCandidate;
+    private static double candidateDamageBaseline;
+    private static int candidateTicks;
 
     public static boolean autoAim = true;
     public static boolean autoWeb = true;
@@ -64,8 +67,10 @@ public final class AutoHitWebClient implements ClientModInitializer {
             if (level.isClientSide() && attacker == client.player
                     && entity instanceof Player target
                     && !attacker.isSpectator() && autoWeb) {
-                pendingTarget = target;
-                pendingTicks = 0;
+                clearPendingTarget();
+                attackCandidate = target;
+                candidateDamageBaseline = target.getHealth() + target.getAbsorptionAmount();
+                candidateTicks = 0;
             }
             return InteractionResult.PASS;
         });
@@ -92,8 +97,30 @@ public final class AutoHitWebClient implements ClientModInitializer {
                 clearPendingTarget();
                 return;
             }
-            if (!autoWeb || pendingTarget == null) return;
+            if (!autoWeb) {
+                clearPendingTarget();
+                return;
+            }
 
+            // Wait for the server-synchronized health/absorption change.
+            // A mere click or rejected attack therefore does not start the web sequence.
+            if (attackCandidate != null) {
+                candidateTicks++;
+                if (attackCandidate.isRemoved() || !attackCandidate.isAlive()
+                        || candidateTicks > 12) {
+                    clearAttackCandidate();
+                } else {
+                    double currentDamagePool = attackCandidate.getHealth()
+                            + attackCandidate.getAbsorptionAmount();
+                    if (currentDamagePool < candidateDamageBaseline - 0.01) {
+                        pendingTarget = attackCandidate;
+                        pendingTicks = 0;
+                        clearAttackCandidate();
+                    }
+                }
+            }
+
+            if (pendingTarget == null) return;
             pendingTicks++;
             if (pendingTicks > 40 || pendingTarget.isRemoved() || !pendingTarget.isAlive()
                     || client.player.distanceToSqr(pendingTarget) > targetRange * targetRange) {
@@ -117,6 +144,13 @@ public final class AutoHitWebClient implements ClientModInitializer {
     private static void clearPendingTarget() {
         pendingTarget = null;
         pendingTicks = 0;
+        clearAttackCandidate();
+    }
+
+    private static void clearAttackCandidate() {
+        attackCandidate = null;
+        candidateDamageBaseline = 0.0;
+        candidateTicks = 0;
     }
 
     // Smooth, deliberately visible rotation: capped angular movement each tick.
