@@ -1,18 +1,18 @@
-
 name: Build AutoHitWeb
 
 on:
   push:
-    branches:
-      - main
+    branches: [ "main" ]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
+      - name: Checkout source
         uses: actions/checkout@v4
 
       - name: Set up Java 25
@@ -26,31 +26,13 @@ jobs:
         with:
           gradle-version: '9.5.1'
 
-      - name: Extract project ZIP
-        run: |
-          test -f AutoHitWeb-Minecraft-26.2-Corrected-Project.zip
-          mkdir extracted
-          unzip -o AutoHitWeb-Minecraft-26.2-Corrected-Project.zip -d extracted
+      - name: Build Fabric mod
+        run: gradle --no-daemon clean build --stacktrace
 
-      - name: Find project and build
-        run: |
-          SETTINGS=$(find extracted -name settings.gradle -print -quit)
-          if [ -z "$SETTINGS" ]; then
-            echo "ERROR: settings.gradle not found in ZIP"
-            exit 1
-          fi
-
-          PROJECT_DIR=$(dirname "$SETTINGS")
-          cd "$PROJECT_DIR"
-          gradle --no-daemon clean build
-
-      - name: Upload JAR
+      - name: Upload mod JAR
         uses: actions/upload-artifact@v4
         with:
-          name: AutoHitWeb-Minecraft-26.2-JAR
-          path: extracted/**/build/libs/*.jar
+          name: AutoHitWeb-Minecraft-26.2
+          path: build/libs/AutoHitWeb-1.2.0.jar
           if-no-files-found: error
-
-
-
-
+          retention-days: 14
