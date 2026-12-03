@@ -45,7 +45,7 @@ public final class AutoHitWebClient implements ClientModInitializer {
 
     public static boolean autoAim = true;
     public static boolean autoWeb = true;
-    public static double aimSpeed = 65.0;
+    public static double aimSpeed = 85.0;
     public static double targetRange = 4.0;
     public static int webDelayMs = 0;
 
@@ -66,7 +66,8 @@ public final class AutoHitWebClient implements ClientModInitializer {
             Minecraft client = Minecraft.getInstance();
             if (level.isClientSide() && attacker == client.player
                     && entity instanceof Player target
-                    && !attacker.isSpectator() && autoWeb) {
+                    && !attacker.isSpectator() && autoWeb
+                    && hasCobwebInHotbar(attacker)) {
                 clearPendingTarget();
                 attackCandidate = target;
                 candidateDamageBaseline = target.getHealth() + target.getAbsorptionAmount();
@@ -98,6 +99,12 @@ public final class AutoHitWebClient implements ClientModInitializer {
                 return;
             }
             if (!autoWeb) {
+                clearPendingTarget();
+                return;
+            }
+
+            // Never rotate or place unless a cobweb is currently available in the hotbar.
+            if (!hasCobwebInHotbar(client.player)) {
                 clearPendingTarget();
                 return;
             }
@@ -153,10 +160,27 @@ public final class AutoHitWebClient implements ClientModInitializer {
         candidateTicks = 0;
     }
 
-    // Smooth, deliberately visible rotation: capped angular movement each tick.
+    private static boolean hasCobwebInHotbar(Player player) {
+        if (player == null) return false;
+        for (int slot = 0; slot < 9; slot++) {
+            if (player.getInventory().getItem(slot).is(Items.COBWEB)) return true;
+        }
+        return false;
+    }
+
+    // Predict a short distance ahead using the target's current velocity.
+    private static Vec3 predictedFeetPoint(Player target) {
+        Vec3 velocity = target.getDeltaMovement();
+        double leadTicks = 2.0;
+        return new Vec3(
+                target.getX() + velocity.x * leadTicks,
+                target.getBoundingBox().minY + velocity.y * leadTicks + 0.15,
+                target.getZ() + velocity.z * leadTicks);
+    }
+
+    // Fast, visible rotation with a configurable angular cap per tick.
     private static void aimAt(Player self, Player target) {
-        Vec3 aimPoint = new Vec3(
-                target.getX(), target.getBoundingBox().minY + 0.15, target.getZ());
+        Vec3 aimPoint = predictedFeetPoint(target);
         double dx = aimPoint.x - self.getX();
         double dy = aimPoint.y - self.getEyeY();
         double dz = aimPoint.z - self.getZ();
@@ -165,8 +189,8 @@ public final class AutoHitWebClient implements ClientModInitializer {
         float desiredYaw = (float) (Math.atan2(dz, dx) * 180.0 / Math.PI) - 90.0F;
         float desiredPitch = (float) (-Math.atan2(dy, horizontal) * 180.0 / Math.PI);
 
-        // 1.5 to 6.5 degrees per tick, so the head/camera visibly turns.
-        float maxStep = 1.5F + (float) (aimSpeed / 100.0 * 5.0);
+        // 8 to 30 degrees per tick; rotation remains visible rather than silent.
+        float maxStep = 8.0F + (float) (aimSpeed / 100.0 * 22.0);
         float yawDelta = Mth.clamp(
                 Mth.wrapDegrees(desiredYaw - self.getYRot()), -maxStep, maxStep);
         float pitchDelta = Mth.clamp(
@@ -177,9 +201,7 @@ public final class AutoHitWebClient implements ClientModInitializer {
     }
 
     private static boolean isNearlyAimedAt(Player self, Player target) {
-        Vec3 feetAimPoint = new Vec3(
-                target.getX(), target.getBoundingBox().minY + 0.15, target.getZ());
-        Vec3 toTarget = feetAimPoint.subtract(self.getEyePosition()).normalize();
+        Vec3 toTarget = predictedFeetPoint(target).subtract(self.getEyePosition()).normalize();
         return self.getLookAngle().dot(toTarget) >= 0.995;
     }
 
@@ -199,8 +221,9 @@ public final class AutoHitWebClient implements ClientModInitializer {
         }
         if (cobwebSlot < 0) return;
 
+        Vec3 predictedFeet = predictedFeetPoint(target);
         BlockPos feetCell = BlockPos.containing(
-                target.getX(), target.getBoundingBox().minY + 0.05, target.getZ());
+                predictedFeet.x, predictedFeet.y - 0.10, predictedFeet.z);
         BlockPos support = feetCell.below();
         if (!client.level.getBlockState(feetCell).isAir()) return;
 
@@ -223,7 +246,7 @@ public final class AutoHitWebClient implements ClientModInitializer {
             p.load(reader);
             autoAim = Boolean.parseBoolean(p.getProperty("autoAim", "true"));
             autoWeb = Boolean.parseBoolean(p.getProperty("autoWeb", "true"));
-            aimSpeed = clamp(Double.parseDouble(p.getProperty("aimSpeed", "65")), 1, 100);
+            aimSpeed = clamp(Double.parseDouble(p.getProperty("aimSpeed", "85")), 1, 100);
             targetRange = clamp(Double.parseDouble(p.getProperty("targetRange", "4")), 2, 8);
             webDelayMs = (int) clamp(
                     Integer.parseInt(p.getProperty("webDelayMs", "0")), 0, 500);
